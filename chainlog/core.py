@@ -136,7 +136,7 @@ def append_many(path: str | os.PathLike, records: Iterable[dict[str, Any]], *,
 
 def append(path: str | os.PathLike, record: dict[str, Any], *,
            checkpoint_every: int | None = None, key: str | os.PathLike | None = None) -> dict[str, Any]:
-    """Append one record and return its chain line (the last record's line if a checkpoint followed)."""
+    """Append one record and return its chain line (a due checkpoint is appended after it)."""
     written = append_many(path, [record], checkpoint_every=checkpoint_every, key=key)
     return written[0]
 
