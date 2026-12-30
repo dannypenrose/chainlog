@@ -197,7 +197,7 @@ chainlog is deliberately smaller than all of these: tamper evidence for one agen
 
 ## Pairs with
 
-**mcp-gate** (planned, not released yet) will be an approval proxy for MCP tool calls: it will decide which calls an agent may make and write each decision as a log that chainlog can chain and verify. `chainlog import-mcp-gate` already reads a plain JSONL audit log. No link until it exists.
+**[mcp-gate](https://github.com/dannypenrose/mcp-gate)** is an approval proxy for MCP tool calls: it decides which calls an agent may make, asks you first when its policy says so, and writes each decision to an audit log that chainlog can chain and verify (`chainlog import-mcp-gate`).
 
 ## Development
 
