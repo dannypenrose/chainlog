@@ -1,5 +1,5 @@
-# Render with: vhs demo/demo.tape   (writes demo/demo.gif)
-Output demo/demo.gif
+# Render with: vhs demo/demo.tape   (writes docs/demo.gif)
+Output docs/demo.gif
 
 Set Shell "bash"
 Set FontSize 16

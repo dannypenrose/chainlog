@@ -6,6 +6,10 @@ A tamper-evident log for agent runs. Every record (tool call, result, approval) 
 - Safe for many writers: several threads and processes can append to one file at once.
 - macOS and Linux (it uses `fcntl.flock`). Python 3.10 or later.
 
+## Demo
+
+To see it catch a tampered log, run `./demo/demo.sh` from a checkout. It builds a five-record log, verifies it, edits one line with `sed`, and shows `verify` failing at the right line with exit code 1. (A recorded GIF is planned.)
+
 ## Why you would use it
 
 You let an AI agent work with real permissions: it runs shell commands, edits files, calls APIs, perhaps unattended overnight. Afterwards you want to know what it actually did. The obvious answer is its log, but that log is a plain file on a machine the agent can write to. An agent that went wrong (or a person covering a mistake) can quietly edit a line, drop the awkward part or cut the file short, and nothing tells you.
@@ -22,9 +26,11 @@ It does not stop an agent doing something bad, and it does not decide what to lo
 ## Install
 
 ```bash
-pip install chainlog            # core
-pip install "chainlog[sign]"    # adds ed25519 checkpoints (installs cryptography)
+pip install "git+https://github.com/dannypenrose/chainlog"                  # core
+pip install "chainlog[sign] @ git+https://github.com/dannypenrose/chainlog"  # adds ed25519 checkpoints (installs cryptography)
 ```
+
+A PyPI release is coming; until then install from GitHub as above. (The name `chainlog` on PyPI belongs to a different, unrelated package, so `pip install chainlog` will not give you this tool.)
 
 From a checkout: `pip install -e ".[sign]"`.
 
@@ -37,13 +43,17 @@ chainlog append run.jsonl --json '{"kind":"tool_result","tool":"bash","ok":true}
 
 # 2. Check it
 chainlog verify run.jsonl
-# OK: 2 records, head seq 1 3f9a...
+# OK: 2 records, head seq 1 fe2497cf06bdcf5e...   (your hash will differ)
 
 # 3. Tamper with it, then check again
 sed -i.bak 's/"ls"/"rm"/' run.jsonl
 chainlog verify run.jsonl
 # BROKEN at line 1, seq 0: edited
+#   line content does not match its hash
 echo $?   # 1
+
+# 4. Put the original back (used again below)
+mv run.jsonl.bak run.jsonl
 ```
 
 The same from Python:
@@ -51,9 +61,9 @@ The same from Python:
 ```python
 import chainlog
 
-chainlog.append("run.jsonl", {"kind": "tool_call", "tool": "bash", "args": {"cmd": "ls"}})
-result = chainlog.verify("run.jsonl")
-print(result.ok, result.break_at)   # True None
+chainlog.append("py-run.jsonl", {"kind": "tool_call", "tool": "bash", "args": {"cmd": "ls"}})
+result = chainlog.verify("py-run.jsonl")
+print(result.ok, result.break_at)  # True None
 ```
 
 Add signed checkpoints so a verifier can prove the log was not rewritten by someone without the key:
@@ -65,9 +75,16 @@ chainlog verify run.jsonl --pubkey ~/.config/chainlog/key.pub
 ```
 
 ```python
+import chainlog
+
 # or have append() sign a checkpoint after every 100 records
-chainlog.append("run.jsonl", record, checkpoint_every=100, key="~/.config/chainlog/key")
+record = {"kind": "tool_call", "tool": "bash", "args": {"cmd": "ls"}}
+chainlog.append("py-run.jsonl", record, checkpoint_every=100, key="~/.config/chainlog/key")
 ```
+
+## How it works
+
+Each record is wrapped in a line with a sequence number, a UTC timestamp, the hash of the previous line and its own SHA-256 hash. Change any byte and that line's hash no longer matches; delete or reorder lines and the numbering or the links break. `chainlog verify` walks the file once and reports the first line where it stops adding up. Signed checkpoints and anchors extend this to catch someone who rebuilds the whole chain; see the threat model below.
 
 ## Commands
 
@@ -118,29 +135,6 @@ The hook exits 1 (never 2) on failure, so a logging problem shows as a non-block
 
 For a plain JSONL audit log (for example the one an MCP approval proxy writes), run `chainlog import-mcp-gate audit.jsonl --out audit.chain.jsonl`.
 
-## Threat model
-
-chainlog gives you evidence that a log has not been changed since it was written. It is not access control.
-
-**What it detects**
-
-- An edited line, including a whitespace-only change.
-- A deleted, inserted, duplicated or reordered line.
-- A partial or cut-off last line.
-- Lines deleted from the start (bad genesis).
-- With signed checkpoints: a rewrite by someone who does not hold the private key. They can recompute every hash, but cannot sign a checkpoint.
-- With an anchor: truncation of the tail, and a wholesale rewrite of the file, provided the anchor is kept somewhere the writer cannot change.
-
-**What it cannot stop**
-
-- **Deleting the whole file**, or replacing it. Without an anchor or an earlier copy there is nothing to compare against.
-- **Truncating or appending after the last checkpoint**, or before the first anchor. Hashes are public maths: anyone can drop the last lines and the shorter log is still a valid chain. Only a checkpoint or anchor made earlier exposes it.
-- **Rewriting the whole file before any anchor exists.** If an attacker rebuilds a complete, self-consistent chain and no signed checkpoint or anchor was made first, `verify` passes.
-- **An attacker who holds the signing key.** They can sign whatever they like.
-- **Lies at write time.** chainlog records what it is given. If the agent controls what is appended, it can log false records; the chain only proves they were not changed afterwards.
-
-**Why keys must live outside the agent's reach.** The agent's user account can read anything the agent can run. If the private key sits in the agent's workspace or home directory, the agent (or anything that compromises it) can read the key, rewrite the log and sign new checkpoints, and verification will pass. Keep the signing key in another account, a separate machine or a signing service, and have that side run `chainlog checkpoint` on a schedule. Keep anchors in a place the agent cannot write (another account's git repo, a remote you push to from outside the agent's sandbox). Check the public key out of band.
-
 ## File format
 
 A log is UTF-8 text with one JSON object per line, each ending in `\n`. A line has exactly five fields:
@@ -167,11 +161,43 @@ The signature covers the bytes `chainlog/checkpoint/v1\n<upto_seq>\n<upto_hash>`
 
 **Concurrency.** `append` takes an exclusive `flock` on the log, reads the last line under the lock, and writes the new line with a single `write`. It refuses to extend a log that ends in a partial line. Network file systems are not supported.
 
-## Demo
+## Threat model
 
-![chainlog catching a tampered line](demo/demo.gif)
+chainlog gives you evidence that a log has not been changed since it was written. It is not access control.
 
-The GIF is not committed yet; it is made with `vhs demo/demo.tape`. To see the same thing in a terminal, run `./demo/demo.sh`: it builds a five-record log, verifies it, edits one line with `sed`, and shows `verify` failing at the right line with exit code 1.
+**What it detects**
+
+- An edited line, including a whitespace-only change.
+- A deleted, inserted, duplicated or reordered line.
+- A partial or cut-off last line.
+- Lines deleted from the start (bad genesis).
+- With signed checkpoints: a rewrite by someone who does not hold the private key. They can recompute every hash, but cannot sign a checkpoint.
+- With an anchor: truncation of the tail, and a wholesale rewrite of the file, provided the anchor is kept somewhere the writer cannot change.
+
+**What it cannot stop**
+
+- **Deleting the whole file**, or replacing it. Without an anchor or an earlier copy there is nothing to compare against.
+- **Truncating or appending after the last checkpoint**, or before the first anchor. Hashes are public maths: anyone can drop the last lines and the shorter log is still a valid chain. Only a checkpoint or anchor made earlier exposes it.
+- **Rewriting the whole file before any anchor exists.** If an attacker rebuilds a complete, self-consistent chain and no signed checkpoint or anchor was made first, `verify` passes.
+- **An attacker who holds the signing key.** They can sign whatever they like.
+- **Lies at write time.** chainlog records what it is given. If the agent controls what is appended, it can log false records; the chain only proves they were not changed afterwards.
+
+**Why keys must live outside the agent's reach.** The agent's user account can read anything the agent can run. If the private key sits in the agent's workspace or home directory, the agent (or anything that compromises it) can read the key, rewrite the log and sign new checkpoints, and verification will pass. Keep the signing key in another account, a separate machine or a signing service, and have that side run `chainlog checkpoint` on a schedule. Keep anchors in a place the agent cannot write (another account's git repo, a remote you push to from outside the agent's sandbox). Check the public key out of band.
+
+## How it compares
+
+| Tool | Pick it when | chainlog instead when |
+|---|---|---|
+| A plain append-only log (`chattr +a`, or a file only a logging service can write) | The writer is trusted and the file's permissions are enough. | You also want to prove to someone else, afterwards, that the content was not changed, or you cannot control the file's permissions. |
+| Sigstore Rekor or another public transparency log | You want a public, independently operated log with third-party witnesses, for example for software artifacts. | You want something local and private that needs no service or network: one file, one command. |
+| Signed git commits | Your records already live in a git repo and a commit per record is acceptable. | You have many small, frequent records from concurrent writers, and you want a per-record check that names the first broken line. |
+| Trillian (and similar Merkle-tree logs) | You run a server and need proofs of inclusion and consistency for very large logs. | You want a single-file log with no server to run. |
+
+chainlog is deliberately smaller than all of these: tamper evidence for one agent run, on one machine, checked with one command. For the strongest guarantees, keep an anchor or signed checkpoint somewhere the agent cannot write (see the threat model).
+
+## Pairs with
+
+**mcp-gate** (planned, not released yet) will be an approval proxy for MCP tool calls: it will decide which calls an agent may make and write each decision as a log that chainlog can chain and verify. `chainlog import-mcp-gate` already reads a plain JSONL audit log. No link until it exists.
 
 ## Development
 
@@ -179,8 +205,16 @@ The GIF is not committed yet; it is made with `vhs demo/demo.tape`. To see the s
 python3 -m unittest discover -s tests -t .
 ```
 
-The signing tests are skipped unless `cryptography` is installed.
+The signing tests are skipped unless `cryptography` is installed (`pip install -e ".[sign]"`); with it installed, one test (the clear error when `cryptography` is missing) is skipped instead. Lint with `uvx ruff check .` and `uvx ruff format --check .`.
+
+## Contributing
+
+Issues and small pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Security
+
+Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 
 ## Licence
 
-MIT. See `LICENSE`.
+MIT. See [LICENSE](LICENSE).
