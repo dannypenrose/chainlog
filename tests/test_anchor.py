@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import unittest
+from pathlib import Path
 
 import chainlog
 from tests.helpers import TmpDirTest
@@ -20,7 +21,7 @@ class AnchorFileTests(TmpDirTest):
         self.fill(4)
         r = run("anchor", self.log, "--to", "file", self.anchor)
         self.assertEqual(r.returncode, 0, r.stderr)
-        rec = json.loads(open(self.anchor).read().splitlines()[-1])
+        rec = json.loads(Path(self.anchor).read_text().splitlines()[-1])
         self.assertEqual(rec["seq"], 3)
         self.assertEqual(rec["hash"], chainlog.verify(self.log).head_hash)
         self.fill(2)
@@ -59,7 +60,11 @@ class AnchorGitTests(TmpDirTest):
     def test_commit_made_locally_with_head_hash(self):
         repo = os.path.join(self.dir, "anchors-repo")
         os.mkdir(repo)
-        git = lambda *a: subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True, check=True).stdout
+        git = lambda *a: (
+            subprocess.run(
+                ["git", "-C", repo, *a], capture_output=True, text=True, check=True
+            ).stdout
+        )
         git("init", "-q", "-b", "main")
         git("config", "user.name", "Test")
         git("config", "user.email", "test@example.com")
@@ -70,7 +75,7 @@ class AnchorGitTests(TmpDirTest):
         self.assertIn(head[:12], git("log", "-1", "--format=%s"))
         self.assertEqual(git("status", "--porcelain"), "")
         anchor_file = os.path.join(repo, "run.jsonl.anchors.jsonl")
-        self.assertIn(head, open(anchor_file).read())
+        self.assertIn(head, Path(anchor_file).read_text())
         self.assertEqual(run("verify", self.log, "--anchor", anchor_file).returncode, 0)
 
     def test_not_a_repo_exit_2(self):

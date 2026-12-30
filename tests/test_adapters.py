@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 
 import chainlog
 from tests.helpers import TmpDirTest
@@ -53,13 +54,15 @@ class ImportMcpGateTests(TmpDirTest):
             f.write(text)
 
     def test_wraps_plain_jsonl(self):
-        self.write_src('{"tool":"read_file","decision":"allow"}\n\n{"tool":"write_file","decision":"deny"}\n')
+        self.write_src(
+            '{"tool":"read_file","decision":"allow"}\n\n{"tool":"write_file","decision":"deny"}\n'
+        )
         r = run("import-mcp-gate", self.src, "--out", self.out)
         self.assertEqual(r.returncode, 0, r.stderr)
         res = chainlog.verify(self.out)
         self.assertTrue(res.ok)
         self.assertEqual(res.records, 2)
-        first = json.loads(open(self.out, "rb").readline())
+        first = json.loads(Path(self.out).read_bytes().splitlines()[0])
         self.assertEqual(first["record"], {"tool": "read_file", "decision": "allow"})
 
     def test_bad_line_reports_line_number_and_writes_nothing(self):
@@ -71,7 +74,7 @@ class ImportMcpGateTests(TmpDirTest):
 
     def test_refuses_existing_output(self):
         self.write_src('{"a":1}\n')
-        open(self.out, "w").write("x")
+        Path(self.out).write_text("x")
         self.assertEqual(run("import-mcp-gate", self.src, "--out", self.out).returncode, 2)
 
     def test_non_object_line_rejected(self):

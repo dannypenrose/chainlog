@@ -1,10 +1,11 @@
 """Command line interface. Exit codes: 0 ok, 1 broken chain, 2 usage or IO error."""
+
 from __future__ import annotations
 
 import argparse
 import json
 import sys
-from typing import Sequence
+from collections.abc import Sequence
 
 from . import __version__, append, checkpoint, verify
 from .adapters import AdapterError, append_hook, import_plain_jsonl
@@ -27,8 +28,10 @@ def _print_result(res: VerifyResult) -> None:
         head = f"head seq {res.head_seq} {_short(res.head_hash)}" if res.records else "empty log"
         print(f"OK: {res.records} records, {head}")
         if res.checkpoints:
-            print(f"    {res.checkpoints} checkpoint(s), {res.signed_checkpoints} signature(s) verified, "
-                  f"{res.unsigned_tail} record(s) after the last checkpoint")
+            print(
+                f"    {res.checkpoints} checkpoint(s), {res.signed_checkpoints} signature(s) verified, "
+                f"{res.unsigned_tail} record(s) after the last checkpoint"
+            )
     else:
         b = res.break_at
         seq = f", seq {b.seq}" if b.seq is not None else ""
@@ -109,7 +112,9 @@ def cmd_import(a) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="chainlog", description="Tamper-evident, hash-chained JSONL logs.")
+    p = argparse.ArgumentParser(
+        prog="chainlog", description="Tamper-evident, hash-chained JSONL logs."
+    )
     p.add_argument("--version", action="version", version=f"chainlog {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
 
@@ -117,7 +122,11 @@ def build_parser() -> argparse.ArgumentParser:
     v.add_argument("file")
     v.add_argument("--pubkey", help="public key file: also verify every checkpoint signature")
     v.add_argument("--anchor", help="anchor file: check the log still matches every anchored hash")
-    v.add_argument("--strict", action="store_true", help="with --pubkey, fail if records follow the last checkpoint")
+    v.add_argument(
+        "--strict",
+        action="store_true",
+        help="with --pubkey, fail if records follow the last checkpoint",
+    )
     v.add_argument("--json", action="store_true", help="machine-readable output")
     v.set_defaults(fn=cmd_verify)
 
@@ -134,13 +143,22 @@ def build_parser() -> argparse.ArgumentParser:
     c.set_defaults(fn=cmd_checkpoint)
 
     k = sub.add_parser("keygen", help="make an ed25519 key pair (needs chainlog[sign])")
-    k.add_argument("--out", default=DEFAULT_KEY, help=f"private key path (default {DEFAULT_KEY}); public key gets .pub")
+    k.add_argument(
+        "--out",
+        default=DEFAULT_KEY,
+        help=f"private key path (default {DEFAULT_KEY}); public key gets .pub",
+    )
     k.set_defaults(fn=cmd_keygen)
 
     an = sub.add_parser("anchor", help="copy the head hash somewhere the writer cannot rewrite it")
     an.add_argument("file")
-    an.add_argument("--to", nargs=2, metavar=("KIND", "TARGET"), required=True,
-                    help="'git REPO' (commit locally, no push) or 'file PATH'")
+    an.add_argument(
+        "--to",
+        nargs=2,
+        metavar=("KIND", "TARGET"),
+        required=True,
+        help="'git REPO' (commit locally, no push) or 'file PATH'",
+    )
     an.set_defaults(fn=cmd_anchor)
 
     h = sub.add_parser("hook", help="Claude Code hook: read hook JSON on stdin and append it")
@@ -160,7 +178,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)  # argparse exits 2 on usage errors
     try:
         return args.fn(args)
-    except (OSError, ValueError, ChainError, AdapterError, AnchorError, KeyFileError, MissingDependency) as exc:
+    except (
+        OSError,
+        ValueError,
+        ChainError,
+        AdapterError,
+        AnchorError,
+        KeyFileError,
+        MissingDependency,
+    ) as exc:
         if isinstance(exc, OSError) and exc.filename:
             return _fail(f"{exc.filename}: {exc.strerror}")
         return _fail(str(exc))

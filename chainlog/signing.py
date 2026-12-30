@@ -1,4 +1,5 @@
 """ed25519 keys and checkpoint signatures. Needs the optional ``cryptography`` package."""
+
 from __future__ import annotations
 
 import base64
@@ -23,9 +24,9 @@ class KeyFileError(Exception):
 
 def _crypto():
     try:
-        from cryptography.hazmat.primitives.asymmetric import ed25519
-        from cryptography.hazmat.primitives import serialization
         from cryptography.exceptions import InvalidSignature
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ed25519
     except ImportError as exc:
         raise MissingDependency(
             "signing needs the 'cryptography' package: pip install 'chainlog[sign]'"
@@ -71,7 +72,9 @@ def keygen(out: str | os.PathLike = DEFAULT_KEY) -> tuple[Path, Path]:
     raw_priv = private.private_bytes(
         serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption()
     )
-    raw_pub = private.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    raw_pub = private.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
     fd = os.open(priv_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w") as f:
         f.write(base64.b64encode(raw_priv).decode() + "\n")
@@ -89,7 +92,9 @@ def checkpoint_record(key_path: str | os.PathLike, upto_seq: int, upto_hash: str
     """Build a signed checkpoint record covering the line ``upto_seq``."""
     ed25519, serialization, _ = _crypto()
     private = ed25519.Ed25519PrivateKey.from_private_bytes(_read_key_file(key_path, private=True))
-    raw_pub = private.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    raw_pub = private.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
     sig = private.sign(signing_message(upto_seq, upto_hash))
     return {
         "kind": "chainlog.checkpoint",

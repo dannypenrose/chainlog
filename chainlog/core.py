@@ -1,13 +1,15 @@
 """Append and verify: the chain maths."""
+
 from __future__ import annotations
 
 import fcntl
 import hashlib
 import json
 import os
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Iterable
+from typing import Any
 
 from .canonical import canonical_bytes
 
@@ -48,7 +50,9 @@ def _read_last_lines(f, count: int) -> list[bytes]:
         return []
     f.seek(size - 1)
     if f.read(1) != b"\n":
-        raise ChainError("log ends with a partial line; run `chainlog verify` and repair before appending")
+        raise ChainError(
+            "log ends with a partial line; run `chainlog verify` and repair before appending"
+        )
     chunk, pos, data = 65536, size, b""
     while pos > 0 and data.count(b"\n") <= count:
         step = min(chunk, pos)
@@ -96,8 +100,13 @@ def _locked(path: str | os.PathLike):
     return f  # closing the file releases the lock
 
 
-def append_many(path: str | os.PathLike, records: Iterable[dict[str, Any]], *,
-                checkpoint_every: int | None = None, key: str | os.PathLike | None = None) -> list[dict[str, Any]]:
+def append_many(
+    path: str | os.PathLike,
+    records: Iterable[dict[str, Any]],
+    *,
+    checkpoint_every: int | None = None,
+    key: str | os.PathLike | None = None,
+) -> list[dict[str, Any]]:
     """Append records under one exclusive lock; returns the lines written."""
     records = list(records)
     for r in records:
@@ -129,13 +138,18 @@ def append_many(path: str | os.PathLike, records: Iterable[dict[str, Any]], *,
         # One write on an O_APPEND descriptor: no interleaving even without the lock.
         view = memoryview(bytes(buf))
         while view:
-            view = view[os.write(f.fileno(), view):]
+            view = view[os.write(f.fileno(), view) :]
         os.fsync(f.fileno())
     return written
 
 
-def append(path: str | os.PathLike, record: dict[str, Any], *,
-           checkpoint_every: int | None = None, key: str | os.PathLike | None = None) -> dict[str, Any]:
+def append(
+    path: str | os.PathLike,
+    record: dict[str, Any],
+    *,
+    checkpoint_every: int | None = None,
+    key: str | os.PathLike | None = None,
+) -> dict[str, Any]:
     """Append one record and return its chain line (a due checkpoint is appended after it)."""
     written = append_many(path, [record], checkpoint_every=checkpoint_every, key=key)
     return written[0]
@@ -188,7 +202,9 @@ def _parse(raw: bytes) -> dict[str, Any] | None:
         return None
     if not (isinstance(obj["seq"], int) and not isinstance(obj["seq"], bool) and obj["seq"] >= 0):
         return None
-    if not (isinstance(obj["ts"], str) and isinstance(obj["prev"], str) and isinstance(obj["hash"], str)):
+    if not (
+        isinstance(obj["ts"], str) and isinstance(obj["prev"], str) and isinstance(obj["hash"], str)
+    ):
         return None
     if not isinstance(obj["record"], dict):
         return None
@@ -203,8 +219,13 @@ def _later_line_fits(lines: list[bytes], start: int, seq: int, prev: str) -> boo
     return False
 
 
-def verify(path: str | os.PathLike, *, pubkey: str | os.PathLike | None = None,
-           anchor: str | os.PathLike | None = None, strict: bool = False) -> VerifyResult:
+def verify(
+    path: str | os.PathLike,
+    *,
+    pubkey: str | os.PathLike | None = None,
+    anchor: str | os.PathLike | None = None,
+    strict: bool = False,
+) -> VerifyResult:
     """Check the whole chain and report the first break.
 
     Raises OSError if the file cannot be read, and ``MissingDependency`` if signature
@@ -234,8 +255,11 @@ def verify(path: str | os.PathLike, *, pubkey: str | os.PathLike | None = None,
         obj = _parse(raw)
         if obj is None:
             reason = "truncated" if is_partial_tail else "bad_json"
-            detail = ("last line is incomplete" if is_partial_tail
-                      else "line is not valid chain JSON (missing or extra fields, or not an object)")
+            detail = (
+                "last line is incomplete"
+                if is_partial_tail
+                else "line is not valid chain JSON (missing or extra fields, or not an object)"
+            )
             return _fail(res, n, None, reason, detail)
         seq = obj["seq"]
         expected = n - 1
@@ -246,16 +270,39 @@ def verify(path: str | os.PathLike, *, pubkey: str | os.PathLike | None = None,
         if compute_hash(obj) != obj["hash"]:
             return _fail(res, n, seq, "edited", "line content does not match its hash")
         if n == 1 and obj["prev"] != GENESIS:
-            return _fail(res, n, seq, "bad_genesis",
-                         "first line does not start from the genesis hash (earlier lines deleted, or rewritten)")
+            return _fail(
+                res,
+                n,
+                seq,
+                "bad_genesis",
+                "first line does not start from the genesis hash (earlier lines deleted, or rewritten)",
+            )
         if obj["prev"] != prev:
             if seq > expected and _later_line_fits(lines, n, expected, prev):
                 return _fail(res, n, seq, "reordered", f"expected seq {expected}, found {seq}")
             if seq > expected:
-                return _fail(res, n, seq, "deleted", f"seq jumps from {expected - 1} to {seq}: lines are missing")
+                return _fail(
+                    res,
+                    n,
+                    seq,
+                    "deleted",
+                    f"seq jumps from {expected - 1} to {seq}: lines are missing",
+                )
             if seq < expected:
-                return _fail(res, n, seq, "reordered", f"seq {seq} repeated or out of order (expected {expected})")
-            return _fail(res, n, seq, "edited", "prev does not match the previous line's hash (an earlier line was rewritten)")
+                return _fail(
+                    res,
+                    n,
+                    seq,
+                    "reordered",
+                    f"seq {seq} repeated or out of order (expected {expected})",
+                )
+            return _fail(
+                res,
+                n,
+                seq,
+                "edited",
+                "prev does not match the previous line's hash (an earlier line was rewritten)",
+            )
         if seq != expected:
             return _fail(res, n, seq, "edited", f"seq is {seq}, expected {expected}")
         hashes.append(obj["hash"])

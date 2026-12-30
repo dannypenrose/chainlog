@@ -1,4 +1,5 @@
 """Anchors: copies of the head hash kept somewhere the log writer cannot rewrite."""
+
 from __future__ import annotations
 
 import json
@@ -6,8 +7,8 @@ import os
 import subprocess
 from pathlib import Path
 
-from .core import Break, VerifyResult, now_iso, verify
 from .canonical import canonical_bytes
+from .core import Break, VerifyResult, now_iso, verify
 
 
 class AnchorError(Exception):
@@ -17,10 +18,17 @@ class AnchorError(Exception):
 def make_anchor(log: str | os.PathLike) -> dict:
     res = verify(log)
     if not res.ok:
-        raise AnchorError(f"refusing to anchor a broken log: {res.break_at.reason} at line {res.break_at.line}")
+        raise AnchorError(
+            f"refusing to anchor a broken log: {res.break_at.reason} at line {res.break_at.line}"
+        )
     if res.head_hash is None:
         raise AnchorError("log is empty; nothing to anchor")
-    return {"file": os.path.basename(os.fspath(log)), "seq": res.head_seq, "hash": res.head_hash, "ts": now_iso()}
+    return {
+        "file": os.path.basename(os.fspath(log)),
+        "seq": res.head_seq,
+        "hash": res.head_hash,
+        "ts": now_iso(),
+    }
 
 
 def _append_anchor(target: Path, anchor: dict) -> None:
@@ -37,7 +45,9 @@ def anchor_to_file(log: str | os.PathLike, path: str | os.PathLike) -> dict:
 
 def _git(repo: Path, *args: str) -> str:
     try:
-        out = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=True)
+        out = subprocess.run(
+            ["git", "-C", str(repo), *args], capture_output=True, text=True, check=True
+        )
     except FileNotFoundError as exc:
         raise AnchorError("git is not installed") from exc
     except subprocess.CalledProcessError as exc:
@@ -77,12 +87,18 @@ def check_anchor(res: VerifyResult, anchor_path: str | os.PathLike, hashes: list
         checked += 1
         if seq >= len(hashes):
             res.ok = False
-            res.break_at = Break(len(hashes), res.head_seq, "truncated",
-                                 f"anchor at seq {seq} is past the end of the log (head is seq {res.head_seq})")
+            res.break_at = Break(
+                len(hashes),
+                res.head_seq,
+                "truncated",
+                f"anchor at seq {seq} is past the end of the log (head is seq {res.head_seq})",
+            )
             return
         if hashes[seq] != digest:
             res.ok = False
-            res.break_at = Break(seq + 1, seq, "edited", f"line for seq {seq} no longer matches its anchored hash")
+            res.break_at = Break(
+                seq + 1, seq, "edited", f"line for seq {seq} no longer matches its anchored hash"
+            )
             return
     if checked == 0:
         res.warnings.append("anchor file holds no anchors")

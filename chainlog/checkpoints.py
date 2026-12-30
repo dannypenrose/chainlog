@@ -1,4 +1,5 @@
 """Checkpoint checks used by verify."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -6,8 +7,13 @@ from typing import Any
 from .core import CHECKPOINT_KIND, Break, VerifyResult
 
 
-def check_checkpoints(res: VerifyResult, parsed: list[dict[str, Any] | None], hashes: list[str],
-                      pub: Any, strict: bool) -> bool:
+def check_checkpoints(
+    res: VerifyResult,
+    parsed: list[dict[str, Any] | None],
+    hashes: list[str],
+    pub: Any,
+    strict: bool,
+) -> bool:
     """Fill checkpoint counters on ``res``; return True if a break was recorded."""
     last_cp_index = -1
     for idx, obj in enumerate(parsed[: len(hashes)]):
@@ -18,9 +24,13 @@ def check_checkpoints(res: VerifyResult, parsed: list[dict[str, Any] | None], ha
         res.checkpoints += 1
         upto, upto_hash = rec.get("upto_seq"), rec.get("upto_hash")
         if not isinstance(upto, int) or isinstance(upto, bool) or not 0 <= upto < idx:
-            return _bad(res, line, seq, "bad_checkpoint", "upto_seq does not point at an earlier line")
+            return _bad(
+                res, line, seq, "bad_checkpoint", "upto_seq does not point at an earlier line"
+            )
         if hashes[upto] != upto_hash:
-            return _bad(res, line, seq, "bad_checkpoint", f"upto_hash does not match the hash of seq {upto}")
+            return _bad(
+                res, line, seq, "bad_checkpoint", f"upto_hash does not match the hash of seq {upto}"
+            )
         if pub is not None:
             from .signing import check_signature
 
@@ -39,10 +49,17 @@ def check_checkpoints(res: VerifyResult, parsed: list[dict[str, Any] | None], ha
                 "without an anchor"
             )
         if strict and res.unsigned_tail:
-            return _bad(res, len(hashes), res.head_seq, "truncated",
-                        f"{res.unsigned_tail} record(s) after the last signed checkpoint (--strict)")
+            return _bad(
+                res,
+                len(hashes),
+                res.head_seq,
+                "truncated",
+                f"{res.unsigned_tail} record(s) after the last signed checkpoint (--strict)",
+            )
     elif res.checkpoints:
-        res.warnings.append(f"{res.checkpoints} checkpoint(s) present but signatures not checked (no --pubkey)")
+        res.warnings.append(
+            f"{res.checkpoints} checkpoint(s) present but signatures not checked (no --pubkey)"
+        )
     return False
 
 

@@ -13,8 +13,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def run(*args, stdin=None):
     env = dict(os.environ, PYTHONPATH=ROOT)
-    return subprocess.run([sys.executable, "-m", "chainlog", *args], capture_output=True, text=True,
-                          input=stdin, env=env, cwd=ROOT)
+    return subprocess.run(
+        [sys.executable, "-m", "chainlog", *args],
+        check=False,
+        capture_output=True,
+        text=True,
+        input=stdin,
+        env=env,
+        cwd=ROOT,
+    )
 
 
 class VerifyCliTests(TmpDirTest):
@@ -97,6 +104,7 @@ class MissingSigningTests(TmpDirTest):
     def test_clear_error_without_cryptography(self):
         try:
             import cryptography  # noqa: F401
+
             self.skipTest("cryptography is installed")
         except ImportError:
             pass

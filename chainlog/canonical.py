@@ -1,4 +1,5 @@
 """Canonical JSON: the byte form every hash is computed over."""
+
 from __future__ import annotations
 
 import json

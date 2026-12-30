@@ -1,4 +1,5 @@
 """Adapters: Claude Code hook payloads and plain JSONL audit logs."""
+
 from __future__ import annotations
 
 import json

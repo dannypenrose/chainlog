@@ -7,14 +7,25 @@ name = "chainlog"
 version = "0.1.0"
 description = "Tamper-evident, hash-chained JSONL logs for agent runs."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Danny Penrose" }]
 requires-python = ">=3.10"
-keywords = ["audit", "log", "hash-chain", "agents", "tamper-evident"]
+keywords = ["audit", "log", "hash-chain", "agents", "ai-agents", "tamper-evident", "jsonl", "ed25519"]
 classifiers = [
-  "License :: OSI Approved :: MIT License",
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3",
-  "Operating System :: POSIX",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Security",
+  "Topic :: System :: Logging",
 ]
 dependencies = []
 
@@ -24,5 +35,14 @@ sign = ["cryptography>=42"]
 [project.scripts]
 chainlog = "chainlog.cli:main"
 
+[project.urls]
+Homepage = "https://github.com/dannypenrose/chainlog"
+Issues = "https://github.com/dannypenrose/chainlog/issues"
+Changelog = "https://github.com/dannypenrose/chainlog/blob/main/CHANGELOG.md"
+
 [tool.hatch.build.targets.wheel]
 packages = ["chainlog"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"

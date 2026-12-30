@@ -1,10 +1,12 @@
 """Signing tests; skipped when the optional cryptography package is absent."""
+
 from __future__ import annotations
 
 import base64
 import json
 import os
 import unittest
+from pathlib import Path
 
 import chainlog
 from chainlog.signing import key_id, signing_message
@@ -13,6 +15,7 @@ from tests.test_cli import run
 
 try:
     import cryptography  # noqa: F401
+
     HAVE_CRYPTO = True
 except ImportError:
     HAVE_CRYPTO = False
@@ -36,7 +39,7 @@ class SigningTests(TmpDirTest):
 
     def test_keygen_writes_0600_private_key_and_pub(self):
         self.assertEqual(os.stat(self.key).st_mode & 0o777, 0o600)
-        self.assertEqual(len(base64.b64decode(open(self.pub).read())), 32)
+        self.assertEqual(len(base64.b64decode(Path(self.pub).read_text())), 32)
 
     def test_keygen_refuses_overwrite(self):
         self.assertEqual(run("keygen", "--out", self.key).returncode, 2)
@@ -84,11 +87,16 @@ class SigningTests(TmpDirTest):
     def test_forged_checkpoint_rejected(self):
         self.fill(3)
         head = chainlog.verify(self.log).head_hash
-        chainlog.append(self.log, {
-            "kind": "chainlog.checkpoint", "upto_seq": 2, "upto_hash": head,
-            "key_id": key_id(base64.b64decode(open(self.pub).read())),
-            "sig": base64.b64encode(b"\x00" * 64).decode(),
-        })
+        chainlog.append(
+            self.log,
+            {
+                "kind": "chainlog.checkpoint",
+                "upto_seq": 2,
+                "upto_hash": head,
+                "key_id": key_id(base64.b64decode(Path(self.pub).read_text())),
+                "sig": base64.b64encode(b"\x00" * 64).decode(),
+            },
+        )
         res = chainlog.verify(self.log, pubkey=self.pub)
         self.assertFalse(res.ok)
         self.assertEqual(res.break_at.reason, "bad_signature")
@@ -101,7 +109,9 @@ class SigningTests(TmpDirTest):
 
     def test_missing_key_exit_2(self):
         self.fill(1)
-        self.assertEqual(run("checkpoint", self.log, "--key", os.path.join(self.dir, "nope")).returncode, 2)
+        self.assertEqual(
+            run("checkpoint", self.log, "--key", os.path.join(self.dir, "nope")).returncode, 2
+        )
 
     def test_checkpoint_on_empty_log_exit_2(self):
         self.assertEqual(run("checkpoint", self.log, "--key", self.key).returncode, 2)

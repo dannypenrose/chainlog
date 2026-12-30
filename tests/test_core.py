@@ -27,7 +27,7 @@ class CanonicalTests(unittest.TestCase):
         self.assertNotIn(b" ", canonical_bytes({"a": [1, 2, {"b": "c"}]}))
 
     def test_unicode_is_utf8_not_escaped(self):
-        self.assertEqual(canonical_bytes({"k": "caf\u00e9 \u2603"}), '{"k":"café ☃"}'.encode("utf-8"))
+        self.assertEqual(canonical_bytes({"k": "caf\u00e9 \u2603"}), '{"k":"café ☃"}'.encode())
 
     def test_unicode_stable_across_equivalent_inputs(self):
         self.assertEqual(canonical_bytes({"k": "\u00e9"}), canonical_bytes({"k": "\u00e9"}))
@@ -49,7 +49,12 @@ class CanonicalTests(unittest.TestCase):
 class GoldenTests(TmpDirTest):
     def test_golden_hash_never_drifts(self):
         # Fixed inputs give a fixed hash: protects the on-disk format.
-        body = {"seq": 0, "ts": "2026-01-01T00:00:00.000000Z", "prev": ZERO, "record": {"b": 2, "a": "é"}}
+        body = {
+            "seq": 0,
+            "ts": "2026-01-01T00:00:00.000000Z",
+            "prev": ZERO,
+            "record": {"b": 2, "a": "é"},
+        }
         expected_input = (
             b'{"prev":"' + ZERO.encode() + b'","record":{"a":"\xc3\xa9","b":2},'
             b'"seq":0,"ts":"2026-01-01T00:00:00.000000Z"}'
@@ -284,15 +289,27 @@ class CheckpointStructureTests(TmpDirTest):
     def test_forged_checkpoint_hash_detected_without_key(self):
         self.fill(3)
         head = chainlog.verify(self.log).head_hash
-        chainlog.append(self.log, {
-            "kind": "chainlog.checkpoint", "upto_seq": 2, "upto_hash": head,
-            "key_id": "0" * 16, "sig": "AAAA",
-        })
+        chainlog.append(
+            self.log,
+            {
+                "kind": "chainlog.checkpoint",
+                "upto_seq": 2,
+                "upto_hash": head,
+                "key_id": "0" * 16,
+                "sig": "AAAA",
+            },
+        )
         self.assertTrue(chainlog.verify(self.log).ok)
-        chainlog.append(self.log, {
-            "kind": "chainlog.checkpoint", "upto_seq": 2, "upto_hash": "f" * 64,
-            "key_id": "0" * 16, "sig": "AAAA",
-        })
+        chainlog.append(
+            self.log,
+            {
+                "kind": "chainlog.checkpoint",
+                "upto_seq": 2,
+                "upto_hash": "f" * 64,
+                "key_id": "0" * 16,
+                "sig": "AAAA",
+            },
+        )
         res = chainlog.verify(self.log)
         self.assertFalse(res.ok)
         self.assertEqual(res.break_at.reason, "bad_checkpoint")
@@ -301,10 +318,16 @@ class CheckpointStructureTests(TmpDirTest):
     def test_counts_unsigned_tail(self):
         self.fill(3)
         head = chainlog.verify(self.log).head_hash
-        chainlog.append(self.log, {
-            "kind": "chainlog.checkpoint", "upto_seq": 2, "upto_hash": head,
-            "key_id": "0" * 16, "sig": "AAAA",
-        })
+        chainlog.append(
+            self.log,
+            {
+                "kind": "chainlog.checkpoint",
+                "upto_seq": 2,
+                "upto_hash": head,
+                "key_id": "0" * 16,
+                "sig": "AAAA",
+            },
+        )
         self.fill(2)
         res = chainlog.verify(self.log)
         self.assertEqual(res.checkpoints, 1)
