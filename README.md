@@ -6,6 +6,19 @@ A tamper-evident log for agent runs. Every record (tool call, result, approval) 
 - Safe for many writers: several threads and processes can append to one file at once.
 - macOS and Linux (it uses `fcntl.flock`). Python 3.10 or later.
 
+## Why you would use it
+
+You let an AI agent work with real permissions: it runs shell commands, edits files, calls APIs, perhaps unattended overnight. Afterwards you want to know what it actually did. The obvious answer is its log, but that log is a plain file on a machine the agent can write to. An agent that went wrong (or a person covering a mistake) can quietly edit a line, drop the awkward part or cut the file short, and nothing tells you.
+
+chainlog makes "has this record been changed?" a one-line check:
+
+- **Reviewing an unattended run.** A Claude Code hook writes every tool call and result to a chainlog file. In the morning, `chainlog verify` either says the record is intact or names the first line that was changed.
+- **After an incident.** Something was deleted or sent that should not have been. Before you trust the log to tell you how, check that the log itself was not touched.
+- **Showing someone else.** A client, auditor or teammate asks what your agent did with their data. A signed, verified log is evidence, not just your word.
+- **Proving a monitor stayed on.** An agent that can turn off or edit its own oversight log is not overseen. With the signing key and an anchor kept off the agent's machine, a rewrite of the whole file is caught too.
+
+It does not stop an agent doing something bad, and it does not decide what to log. It makes the record trustworthy afterwards. To block or approve calls as they happen, put an approval proxy in front of the agent and log its decisions here.
+
 ## Install
 
 ```bash
