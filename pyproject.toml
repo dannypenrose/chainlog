@@ -30,7 +30,7 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
-sign = ["cryptography>=42"]
+sign = ["cryptography>=51.0.1"]
 
 [project.scripts]
 chainlog = "chainlog.cli:main"
